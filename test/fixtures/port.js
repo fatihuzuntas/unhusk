@@ -5,6 +5,7 @@ import path from "node:path";
 import { decode, encode } from "../../src/png.js";
 
 const arg = (n) => process.argv[process.argv.indexOf(n) + 1];
+const fault = process.argv.includes("--fault-file") ? fs.readFileSync(path.resolve(arg("--fault-file")), "utf8").trim() : arg("--fault");
 const snap = arg("--snap"), i = path.basename(snap, ".png"), flow = path.basename(path.dirname(snap));
 const rec = path.join(process.cwd(), "recording", flow);
 const seen = JSON.parse(fs.readFileSync(path.join(rec, "seen.json"), "utf8"))[i];
@@ -29,6 +30,11 @@ const faults = {
   },
   "missing title": () => each([20, 20, 80, 32], (d, p) => d.set([250, 250, 249], p)),
   "wrong word": () => (text = text.map((t) => (t.text === "Notes" ? { ...t, text: "Note" } : t))),
+  "wrong list number": () => {
+    const i = text.findIndex((t) => /^(?:\p{N}+|\p{L}+)[.)]$/u.test(t.text));
+    if (i < 0) throw new Error("the recording has no numbered list marker");
+    text = text.map((t, n) => n === i ? { ...t, text: "9." } : t);
+  },
   // Every word is there, but two of them changed places.
   "swapped values": () => (text = text.map((t, i) => (i < 2 ? { ...t, text: text[1 - i].text } : t))),
   "hidden text only": () => (text = [...text, { text: "Extra", rect: [0, 0, 10, 10] }]),
@@ -63,7 +69,7 @@ const faults = {
   "half a tree": () => (tree = () => '{"viewport": [360,'),
   "half a picture": () => (picture = () => encode(img).subarray(0, 2000)),
 };
-faults[arg("--fault")]();
+faults[fault]();
 // The time of day of the recording, for a port that shows it.
 if (process.env.TZ !== "UTC" || process.env.UNHUSK_CLOCK !== "2026-01-01T12:00:00Z") throw new Error("no clock");
 fs.writeFileSync(snap, picture());
