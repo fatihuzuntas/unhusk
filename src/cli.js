@@ -17,7 +17,8 @@ const HELP = `unhusk: record an Electron app, then check and measure its Rune po
   npx unhusk report                  write results/report.html
 
   -C DIR     folder of unhusk.json (default: here)
-  --json     print JSON
+  --json     print JSON (scan, check, measure)
+  --runs N   number of launch runs for measure (default: 10)
   --version
 
 Exit codes: 0 fine, 1 something differs, 2 a mistake to fix.
@@ -25,6 +26,11 @@ Docs: https://github.com/fatihuzuntas/unhusk`;
 
 /** How many words each command takes. One too many is a mistake, such as a reason without quotes. */
 const TAKES = { scan: 1, init: 1, record: 0, check: 0, accept: 1, measure: 0, report: 0 };
+
+const OPTIONS = {
+  scan: ["json"], init: ["force"], record: [], check: ["json"],
+  accept: ["reason"], measure: ["json", "runs", "size"], report: [],
+};
 
 const log = (s = "") => console.log(s);
 
@@ -38,6 +44,11 @@ export async function main(argv) {
     if (v.help || !cmd || cmd === "help") return log(HELP), 0;
     if (!Object.hasOwn(TAKES, cmd)) throw new Problem(`there is no command "${cmd}". Run: npx unhusk --help`);
     if (rest.length > TAKES[cmd]) throw new Problem(`"${rest[TAKES[cmd]]}" is one word too many for ${cmd}. Run: npx unhusk --help`);
+    for (const name of Object.keys(v)) {
+      if (name !== "C" && !OPTIONS[cmd].includes(name)) {
+        throw new Problem(`${cmd} does not take --${name}. Run: npx unhusk --help`);
+      }
+    }
     const plan = () => loadPlan(path.resolve(v.C, "unhusk.json"));
     switch (cmd) {
       case "scan": {

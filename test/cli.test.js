@@ -134,6 +134,11 @@ test("what is typed wrong is named, together with what to do", () => {
   for (const [args, says] of [
     [["recrod"], /^unhusk: there is no command "recrod"\. Run: npx unhusk --help\n$/],
     [["toString"], /there is no command "toString"/],
+    [["record", "--size"], /record does not take --size. Run: npx unhusk --help/],
+    [["check", "--force"], /check does not take --force/],
+    [["report", "--json"], /report does not take --json/],
+    [["scan", "--runs", "2"], /scan does not take --runs/],
+    [["init", "app", "--reason", "why"], /init does not take --reason/],
     [["record", "--flow", "a"], /^unhusk: there is no option --flow\. Run: npx unhusk --help\n$/],
     [["record", "--", "--flow"], /"--flow" is one word too many for record/],
     [["accept", "a/0", "--reason", "The", "new", "font"], /"new" is one word too many for accept/],
