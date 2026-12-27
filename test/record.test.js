@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { comparePixels } from "../src/diff.js";
+import { check } from "../src/check.js";
 import { loadPlan, parseStep } from "../src/plan.js";
 import { decode } from "../src/png.js";
 import * as recorder from "../src/record.js";
@@ -132,6 +133,11 @@ before(async () => {
   const many = record(loadPlan(large), () => {});
   const helpers = recorded("helpers", { window: { width: 300, height: 200 }, targets: { add: "#add", ask: "#ask" }, flows: { ask: ["click add", "wait 5m", "click ask"] } });
   const signin = recorded("signin", { targets: { name: "#name" }, flows: { "sign in": ["click name", "type helo wrlod ", "press Enter", "wait 2s"] } });
+  const lists = recorded("lists", {
+    window: { width: 400, height: 240 },
+    port: { check: path.join(import.meta.dirname, "fixtures/port.js"), args: ["--fault-file", "fault.txt"] },
+    flows: { a: [] },
+  }, "list-markers");
   // A port that nothing else has, also not these tests when they run twice at the same time.
   const free = net.createServer().listen(0, "127.0.0.1");
   await once(free, "listening");
@@ -151,7 +157,7 @@ before(async () => {
       reach: ["click reach"], throws: ["click throw"], long: ["wait 1h"], save: ["wait 1s", "click save"], time: ["wait 5s", "click time"], next: ["wait 10s", "click next", "wait 3s"], soon: ["click soon", "wait 5s"], never: ["click never"],
     },
   });
-  await Promise.all([start, both, framed, drawn, clock, many, helpers, signin, server]);
+  await Promise.all([start, both, framed, drawn, clock, many, helpers, signin, lists, server]);
   lock = JSON.parse(fs.readFileSync(path.join(dir, "recording/lock.json"), "utf8"));
 });
 after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -236,6 +242,27 @@ test("words the browser adds are read", () => {
   for (const x of ["Ankara", "spoken"]) assert.ok(!t.join(" ").includes(x), x);
   // Those of an empty field are only written down: Rune does not tell what its fields say.
   assert.ok(!t.includes("Your name") && seen("keys")[0].elements.some((e) => e.placeholder === "Your name"));
+});
+
+test("ordered list markers keep their browser positions, bullets stay in the picture, and check catches a wrong number", async () => {
+  const look = seen("a", "list-markers")[0], markers = look.text.filter((t) => /^(?:\p{N}+|\p{L}+)[.)]$/u.test(t.text));
+  assert.deepEqual(markers.map((t) => t.text), ["3.", "4.", "I.", "II.", "7."]);
+  for (const word of ["Third item", "Fourth item", "Roman first", "Roman second", "Bullet first", "Bullet second", "Visible row"])
+    assert.ok(look.text.some((t) => t.text === word), `${word} is missing from ${words(look).join("|")}`);
+  assert.ok(!look.text.some((t) => t.text === "Clipped row" || t.text === "8."));
+  assert.ok(!look.text.some((t) => t.text === "•"));
+  const firstItem = look.text.find((t) => t.text === "Third item"), firstMarker = markers[0];
+  assert.ok(firstMarker.rect[2] > 0 && firstMarker.rect[3] > 0, JSON.stringify(firstMarker));
+  assert.ok(firstMarker.rect[0] < firstItem.rect[0] && firstMarker.rect[0] + firstMarker.rect[2] <= firstItem.rect[0] + 1, JSON.stringify([firstMarker, firstItem]));
+
+  const plan = loadPlan(path.join(root, "list-markers", "unhusk.json")), fault = path.join(root, "list-markers", "fault.txt");
+  fs.writeFileSync(fault, "none");
+  assert.equal((await check(plan)).verdict, "same");
+  fs.writeFileSync(fault, "wrong list number");
+  const wrong = await check(plan);
+  assert.equal(wrong.verdict, "different");
+  assert.ok(wrong.looks[0].text.missing.includes("3."), JSON.stringify(wrong.looks[0].text));
+  assert.ok(wrong.looks[0].text.extra.includes("9."), JSON.stringify(wrong.looks[0].text));
 });
 
 test("text scrolled or cut out of sight is not read", () => {

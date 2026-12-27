@@ -17,6 +17,8 @@ unhusk runs the original once, writes down what it showed, and then holds the po
 
 After every step it stores a screenshot, the visible words with their positions, and the computed styles of everything painted (`seen.json`). Those include what a stylesheet puts before and after an element, such as a dot or an icon, and the placeholders of empty fields. The styles are not compared. They are there for whoever writes the port: exact colours, sizes and fonts, without guessing from a picture.
 
+For numbered and lettered list markers, Electron's accessibility tree supplies the text and its drawn box. List bullets stay in the screenshot and are compared as pixels.
+
 V8's coverage shows which of the app's functions no flow ran. That list is the best hint for the next flow to write. Code that runs in a worker is not in it.
 
 `lock.json` holds a hash of every recorded file, of the app, and of what `unhusk.json` says about the recording: the window, the clock, the targets and the flows. All files of the app count, also built ones, linked files, and linked folders that lie next to the app. When `page` lies outside the app's folder, everything in the folder of that page counts too. `node_modules`, the port and what Cargo builds do not. If anything changes, `check` refuses to go on. When the app is not there at all, it goes on and says that nobody can tell. An app whose code, pictures or fonts change while it is recorded is not recorded. When other files in its folder do, such as data that it writes there itself, `record` says so.

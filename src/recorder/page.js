@@ -14,6 +14,22 @@ const [CLOCK, INSIDE, LOOK] = ["clock.js", "inside.js", "look.js"].map(file);
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 /** What an evaluation says when the page it was sent to is being replaced by another. */
 const GONE = /navigated or closed|context was destroyed|Cannot find (default execution )?context|__unhusk is not defined/;
+/** A list marker counts as text only where the item would be seen by the page's normal walk. */
+const MARKER_VISIBLE = `function ([x, y, width, height]) {
+  const inside = (left, top, right, bottom) => Math.min(x + width, right) - Math.max(x, left) > 1 && Math.min(y + height, bottom) - Math.max(y, top) > 1;
+  if (!inside(0, 0, innerWidth, innerHeight) || !this.checkVisibility({ opacityProperty: true, checkOpacity: true })) return false;
+  const top = [":modal", ":popover-open"].filter((s) => CSS.supports("selector(" + s + ")")).join();
+  for (let e = this; e; e = e.parentElement ?? e.getRootNode().host) {
+    const c = getComputedStyle(e);
+    if (c.display === "none" || c.visibility !== "visible" || c.opacity === "0" || c.contentVisibility === "hidden" || (e.tagName === "DETAILS" && !e.open)) return false;
+    if (e !== document.body && c.display !== "contents" && c.display !== "inline" && (c.overflowX !== "visible" || c.overflowY !== "visible")) {
+      const r = e.getBoundingClientRect();
+      if (!inside(c.overflowX === "visible" ? -Infinity : r.left, c.overflowY === "visible" ? -Infinity : r.top, c.overflowX === "visible" ? Infinity : r.right, c.overflowY === "visible" ? Infinity : r.bottom)) return false;
+    }
+    if (e === document.body || (top && e.matches(top))) break;
+  }
+  return true;
+}`;
 
 // Elements as code for the page. Each looks into open shadow roots too.
 const matching = (selector) => `(function find(root) {
@@ -202,6 +218,7 @@ export class Page {
     await this.cdp("Page.enable");
     const top = (await this.cdp("Page.getFrameTree")).frameTree.frame.id;
     await this.cdp("Runtime.enable");
+    await this.cdp("Accessibility.enable").catch(() => {});
     // The port is asked for reduced motion too, so both sides skip the same animations.
     await this.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     // Animations stand still like everything else, and the page's clock moves them.
@@ -438,6 +455,36 @@ export class Page {
   async observe(picture, frames = 2) {
     await this.settle(frames);
     const { width, height, scale } = this.job, { elements, ...shown } = await this.js(`(${LOOK})(${scale})`);
+    const { frameTree } = await this.cdp("Page.getFrameTree");
+    const { nodes = [] } = await this.cdp("Accessibility.getFullAXTree", { frameId: frameTree.frame.id }).catch(() => ({}));
+    const ordinal = /^(?:\p{N}+|\p{L}+)[.)]$/u;
+    const parents = new Map();
+    for (const n of nodes) for (const child of n.childIds ?? []) parents.set(child, n);
+    const markers = await Promise.all(nodes.filter((n) => !n.ignored && n.role?.value?.toLowerCase() === "listmarker" && n.backendDOMNodeId).map(async (n) => {
+      const text = n.name?.value?.replace(/[\uE000-\uF8FF]/g, "").replace(/\s+/g, " ").trim();
+      if (!text || !ordinal.test(text)) return null;
+      const owner = parents.get(n.nodeId);
+      if (!owner?.backendDOMNodeId) return null;
+      try {
+        const { model } = await this.cdp("DOM.getBoxModel", { backendNodeId: n.backendDOMNodeId });
+        const points = model.content, xs = [points[0], points[2], points[4], points[6]], ys = [points[1], points[3], points[5], points[7]], zoom = shown.zoom ?? 1;
+        const raw = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+        const { object } = await this.cdp("DOM.resolveNode", { backendNodeId: owner.backendDOMNodeId });
+        let visible;
+        try {
+          const { result } = await this.cdp("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: MARKER_VISIBLE, arguments: [{ value: raw }], returnByValue: true });
+          visible = result.value;
+        } finally {
+          await this.cdp("Runtime.releaseObject", { objectId: object.objectId }).catch(() => {});
+        }
+        if (!visible) return null;
+        const rect = raw.map((v) => Math.round(v * zoom * 100) / 100);
+        return rect[2] > 0 && rect[3] > 0 ? { text, rect } : null;
+      } catch {
+        return null;
+      }
+    }));
+    shown.text.push(...markers.filter(Boolean));
     const { data } = await this.cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
     if (picture) fs.writeFileSync(picture, Buffer.from(data, "base64"));
     const page = await this.js("({ effects: __unhusk.effects.splice(0), late: __unhusk.late() })");
