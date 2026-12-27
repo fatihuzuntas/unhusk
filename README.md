@@ -9,13 +9,21 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-5d9600?style=flat&colorA=2b0f2e"></a>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/film-still.webp">
+    <img src="docs/assets/film.webp" width="880" alt="The Electron app and its Rune port side by side, playing the same steps. Every screen is the same until the timer is resumed at 24:05: the original jumps to 2400:04, the port goes on to 24:04.">
+  </picture>
+</p>
+<p align="center"><sub>Pomolectron, by Amit Merchant, and its port. These are the recorded screens.</sub></p>
+
 You want your Electron app without the browser inside it, so you, or a coding agent, rewrite it in [Rune](https://github.com/anomalyco/rune). Then comes the hard question: is it still the same app?
 
 unhusk answers that part. It plays your Electron app through a list of steps, hidden and on a fake clock, and keeps every screen, word and style. Then it plays the same steps on the native version and shows you each difference. It does **not** translate code.
 
 ![The report: the original and the port side by side, with every step listed](docs/assets/report.png)
 
-<p align="center"><sub>Pomolectron, by Amit Merchant, and its port, one second after resuming at 24:05. The original's bug was not copied, and the report says so.</sub></p>
+<p align="center"><sub>The report, one second after resuming at 24:05. The original's bug was not copied, and the report says so.</sub></p>
 
 ## What it did to a real app
 
